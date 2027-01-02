@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>iPad 电池 CSV 在线浏览</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --bd:#334155; }
+    body { margin:0; padding:12px; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,sans-serif; font-size:13px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--card); padding:10px 12px; border-radius:10px; margin-bottom:10px; }
+    select, input, a.btn { background:#0f172a; color:var(--text); border:1px solid var(--bd); border-radius:6px; padding:6px 8px; font-size:13px; text-decoration:none; }
+    input { flex:1; min-width:140px; }
+    .meta { color:var(--muted); font-size:12px; margin-left:auto; }
+    .wrap { overflow:auto; max-height:calc(100vh - 96px); background:var(--card); border-radius:10px; }
+    table { width:100%; border-collapse:collapse; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    th, td { padding:6px 10px; border-bottom:1px solid var(--bd); text-align:right; }
+    th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
+    thead th { position:sticky; top:0; background:#172033; color:var(--muted); z-index:1; }
+    tbody tr:hover { background:rgba(56,189,248,0.08); }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <select id="fileSel">
+      <option value="battery_history.csv">battery_history.csv</option>
+      <option value="calibration_history.csv">calibration_history.csv</option>
+    </select>
+    <select id="limitSel">
+      <option value="100">最新 100 条</option>
+      <option value="500">最新 500 条</option>
+      <option value="0">全部记录</option>
+    </select>
+    <input id="q" placeholder="筛选：如 12-29 / SOAKING / 196" />
+    <a class="btn" href="./dashboard.html">返回看板</a>
+    <a class="btn" id="dlBtn" href="./battery_history.csv" download>下载CSV</a>
+    <span class="meta" id="meta">加载中...</span>
+  </div>
+  <div class="wrap"><table id="tbl"><thead></thead><tbody></tbody></table></div>
+  <script>
+    let header = [], rows = [];
+    const $ = id => document.getElementById(id);
+    function render() {
+      const kw = $('q').value.trim().toLowerCase();
+      const lim = parseInt($('limitSel').value, 10);
+      const filtered = kw ? rows.filter(r => r.some(c => c.toLowerCase().includes(kw))) : rows;
+      const shown = lim > 0 ? filtered.slice(0, lim) : filtered;
+      $('tbl').querySelector('thead').innerHTML = '<tr>' + header.map(h => `<th>${h}</th>`).join('') + '</tr>';
+      $('tbl').querySelector('tbody').innerHTML = shown.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
+      $('meta').textContent = `显示 ${shown.length} / 匹配 ${filtered.length} / 共 ${rows.length} 条`;
+    }
+    async function loadFile() {
+      const f = $('fileSel').value;
+      $('dlBtn').href = './' + f;
+      $('meta').textContent = '加载中...';
+      try {
+        const res = await fetch(`./${f}?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const lines = (await res.text()).trim().split(/\r?\n/).filter(Boolean);
+        header = (lines.shift() || '').split(',');
+        rows = lines.reverse().map(l => l.split(','));
+        render();
+      } catch (e) {
+        $('meta').textContent = '加载失败：' + e.message;
+      }
+    }
+    $('fileSel').onchange = loadFile;
+    $('limitSel').onchange = render;
+    $('q').oninput = render;
+    loadFile();
+  </script>
+</body>
+</html>
